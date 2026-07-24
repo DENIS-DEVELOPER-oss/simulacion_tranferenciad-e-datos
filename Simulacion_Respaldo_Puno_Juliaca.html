@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Simulación: Respaldo Puno → Juliaca</title>
+<style>
+  :root {
+    --navy: #1F4E79; --navy-dark: #16385A; --ice-soft: #EDF3FA;
+    --red: #A93226; --red-soft: #F7EAE8; --gray: #4A4A4A;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Calibri, Arial, sans-serif; background: #FFFFFF; color: var(--gray); padding: 16px 26px; }
+  h1 { color: var(--navy); font-size: 25px; margin-bottom: 2px; }
+  .sub { font-size: 14px; color: #777; margin-bottom: 12px; }
+  .controls { margin: 10px 0 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  button { font-size: 15px; font-weight: 600; border: none; border-radius: 8px; padding: 10px 22px; cursor: pointer; }
+  #btnPlay { background: var(--navy); color: #fff; }
+  #btnPlay:hover { background: var(--navy-dark); }
+  #btnReset { background: #eef2f6; color: var(--gray); }
+  #btnReset:hover { background: #e2e8ef; }
+  .speed { font-size: 13px; }
+  .speed select { font-size: 14px; padding: 4px 6px; border-radius: 6px; border: 1px solid #ccd5df; }
+  #reloj { font-size: 20px; font-weight: 700; color: var(--navy); min-width: 110px; }
+  .layout { display: flex; gap: 22px; align-items: stretch; }
+  .col { flex: 1; border-radius: 10px; padding: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.07); }
+  .col.a { background: var(--ice-soft); border: 2px solid var(--navy); }
+  .col.b { background: var(--red-soft); border: 2px solid var(--red); }
+  .col h2 { font-size: 17px; margin-bottom: 2px; }
+  .col.a h2 { color: var(--navy); } .col.b h2 { color: var(--red); }
+  .formula { font-family: Cambria, Georgia, serif; font-size: 15px; margin-bottom: 8px; }
+  .chartbox { background: #fff; border: 1px solid #e0e6ed; border-radius: 8px; padding: 6px; }
+  canvas { display: block; width: 100%; }
+  .lane { background: #fff; border-radius: 6px; border: 1px solid #dfe6ee; margin: 10px 0 6px; }
+  .stats { display: flex; gap: 14px; margin-top: 4px; }
+  .stat { flex: 1; }
+  .stat .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .4px; color: #888; }
+  .stat .val { font-size: 26px; font-weight: 700; }
+  .col.a .val { color: var(--navy); } .col.b .val { color: var(--red); }
+  #resultados { display: none; margin-top: 16px; border: 1px solid #dfe6ee; background: #fff; border-radius: 10px;
+                padding: 14px 18px; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,.07); }
+  #resultados .titulo { font-size: 14px; text-transform: uppercase; letter-spacing: .6px; color: #888; margin-bottom: 6px; }
+  #resultados .fila { display: flex; justify-content: center; gap: 60px; font-size: 22px; font-weight: 700; }
+  #resultados .fila .ra { color: var(--navy); } #resultados .fila .rb { color: var(--red); }
+</style>
+</head>
+<body>
+
+<h1>Simulación: respaldo de la base de datos, Puno → Juliaca</h1>
+<div class="sub">Universidad Nacional del Altiplano — datos acumulados en cada enlace durante 10 segundos &nbsp;·&nbsp; D(t) = ∫₀ᵗ R(s) ds (área bajo la curva)</div>
+
+<div class="controls">
+  <button id="btnPlay">▶ Iniciar transferencia</button>
+  <button id="btnReset">⟲ Reiniciar</button>
+  <span class="speed">Velocidad:
+    <select id="selVel">
+      <option value="0.5">0.5× (lenta, para explicar)</option>
+      <option value="1" selected>1×</option>
+      <option value="2">2× (rápida)</option>
+    </select>
+  </span>
+  <span id="reloj">t = 0.00 s</span>
+</div>
+
+<div class="layout">
+  <div class="col a">
+    <h2>Enlace A — Fibra óptica dedicada</h2>
+    <div class="formula">R<sub>A</sub>(t) = 90 − 30e<sup>−0.5t</sup> MB/s</div>
+    <div class="chartbox"><canvas id="chartA" width="520" height="330"></canvas></div>
+    <canvas class="lane" id="laneA" width="480" height="52"></canvas>
+    <div class="stats">
+      <div class="stat"><div class="lbl">Tasa actual</div><div class="val" id="rateA">60.0 MB/s</div></div>
+      <div class="stat"><div class="lbl">Datos acumulados D<sub>A</sub></div><div class="val" id="accA">0.00 MB</div></div>
+    </div>
+  </div>
+
+  <div class="col b">
+    <h2>Enlace B — Radioenlace compartido</h2>
+    <div class="formula">R<sub>B</sub>(t) = 70 + 10t − 1.5t² MB/s</div>
+    <div class="chartbox"><canvas id="chartB" width="520" height="330"></canvas></div>
+    <canvas class="lane" id="laneB" width="480" height="52"></canvas>
+    <div class="stats">
+      <div class="stat"><div class="lbl">Tasa actual</div><div class="val" id="rateB">70.0 MB/s</div></div>
+      <div class="stat"><div class="lbl">Datos acumulados D<sub>B</sub></div><div class="val" id="accB">0.00 MB</div></div>
+    </div>
+  </div>
+</div>
+
+<div id="conjunta" style="margin-top:16px; background:#fff; border:1px solid #e0e6ed; border-radius:10px; padding:12px; box-shadow:0 2px 10px rgba(0,0,0,.07);">
+  <div style="font-size:15px; font-weight:600; color:var(--gray); margin-bottom:6px;">Comparación conjunta — ambas curvas en un mismo plano</div>
+  <canvas id="chartAB" width="1060" height="340"></canvas>
+</div>
+
+<div id="resultados">
+  <div class="titulo">Resultados a t = 10 s</div>
+  <div class="fila">
+    <span class="ra">Enlace A: <span id="finA"></span> MB</span>
+    <span class="rb">Enlace B: <span id="finB"></span> MB</span>
+  </div>
+</div>
+
+<script>
+(function(){
+  const NAVY='#1F4E79', RED='#A93226', GRAY='#4A4A4A';
+  const T_MAX = 10;
+
+  // Funciones del problema
+  const RA = t => 90 - 30*Math.exp(-0.5*t);
+  const RB = t => 70 + 10*t - 1.5*t*t;
+  // Acumulados exactos (antiderivadas evaluadas): D(t) = F(t) - F(0)
+  const DA = t => 90*t + 60*Math.exp(-0.5*t) - 60;
+  const DB = t => 70*t + 5*t*t - 0.5*t*t*t;
+
+  // ---- Gráfica individual por enlace ----
+  function Chart(id, fn, color, alfa, punteada, etiqueta){
+    const cv=document.getElementById(id), ctx=cv.getContext('2d');
+    const M={l:48, r:12, t:14, b:38};
+    const W=cv.width-M.l-M.r, H=cv.height-M.t-M.b;
+    const X=t=>M.l+(t/T_MAX)*W, Y=v=>M.t+H-(v/100)*H;
+
+    function ejes(){
+      ctx.clearRect(0,0,cv.width,cv.height);
+      ctx.strokeStyle='#e0e5ec'; ctx.lineWidth=1; ctx.font='11px Segoe UI, Arial';
+      ctx.fillStyle='#8a94a0'; ctx.textAlign='center';
+      for(let g=0; g<=10; g+=2){
+        ctx.beginPath(); ctx.moveTo(X(g),M.t); ctx.lineTo(X(g),M.t+H); ctx.stroke();
+        ctx.fillText(g, X(g), M.t+H+16);
+      }
+      ctx.textAlign='right';
+      for(let v=0; v<=100; v+=20){
+        ctx.beginPath(); ctx.moveTo(M.l,Y(v)); ctx.lineTo(M.l+W,Y(v)); ctx.stroke();
+        ctx.fillText(v, M.l-7, Y(v)+4);
+      }
+      ctx.fillStyle=GRAY; ctx.textAlign='center';
+      ctx.fillText('t (s)', M.l+W/2, cv.height-6);
+      ctx.save(); ctx.translate(12, M.t+H/2); ctx.rotate(-Math.PI/2);
+      ctx.fillText('MB/s', 0, 0); ctx.restore();
+    }
+    function curva(hasta, grosor, alfaLinea){
+      ctx.beginPath();
+      for(let i=0;i<=280;i++){
+        const t=(i/280)*hasta;
+        i===0 ? ctx.moveTo(X(t),Y(fn(t))) : ctx.lineTo(X(t),Y(fn(t)));
+      }
+      ctx.globalAlpha=alfaLinea; ctx.strokeStyle=color; ctx.lineWidth=grosor;
+      ctx.setLineDash(punteada?[7,5]:[]);
+      ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha=1;
+    }
+    this.draw=t=>{
+      ejes();
+      curva(T_MAX, 2, 0.25);            // referencia tenue completa
+      if(t>0){                           // área acumulada
+        ctx.beginPath(); ctx.moveTo(X(0),Y(0));
+        for(let i=0;i<=280;i++){ const s=(i/280)*t; ctx.lineTo(X(s),Y(fn(s))); }
+        ctx.lineTo(X(t),Y(0)); ctx.closePath();
+        ctx.globalAlpha=alfa; ctx.fillStyle=color; ctx.fill(); ctx.globalAlpha=1;
+      }
+      curva(t, 3.2, 1);                  // curva trazada hasta t
+      if(t>0 && t<T_MAX){                // marcador vertical
+        ctx.strokeStyle='#9aa6b3'; ctx.lineWidth=1.3; ctx.setLineDash([4,4]);
+        ctx.beginPath(); ctx.moveTo(X(t),M.t); ctx.lineTo(X(t),M.t+H); ctx.stroke(); ctx.setLineDash([]);
+      }
+      if(t>0){                           // punto actual
+        ctx.fillStyle=color; ctx.beginPath(); ctx.arc(X(t),Y(fn(t)),5,0,7); ctx.fill();
+      }
+      ctx.font='12px Segoe UI, Arial'; ctx.textAlign='left'; ctx.fillStyle=color;
+      ctx.fillText(etiqueta, M.l+8, M.t+14);
+    };
+  }
+  const chartA=new Chart('chartA', RA, NAVY, 0.20, false, 'R_A(t) — fibra');
+  const chartB=new Chart('chartB', RB, RED,  0.14, true,  'R_B(t) — radioenlace');
+
+  // ---- Gráfica conjunta (ambas curvas en un mismo plano) ----
+  const chartAB = (function(){
+    const cv=document.getElementById('chartAB'), ctx=cv.getContext('2d');
+    const M={l:52, r:14, t:16, b:38};
+    const W=cv.width-M.l-M.r, H=cv.height-M.t-M.b;
+    const X=t=>M.l+(t/T_MAX)*W, Y=v=>M.t+H-(v/100)*H;
+
+    function ejes(){
+      ctx.clearRect(0,0,cv.width,cv.height);
+      ctx.strokeStyle='#e0e5ec'; ctx.lineWidth=1; ctx.font='11px Segoe UI, Arial';
+      ctx.fillStyle='#8a94a0'; ctx.textAlign='center';
+      for(let g=0; g<=10; g+=1){
+        ctx.beginPath(); ctx.moveTo(X(g),M.t); ctx.lineTo(X(g),M.t+H); ctx.stroke();
+        ctx.fillText(g, X(g), M.t+H+16);
+      }
+      ctx.textAlign='right';
+      for(let v=0; v<=100; v+=20){
+        ctx.beginPath(); ctx.moveTo(M.l,Y(v)); ctx.lineTo(M.l+W,Y(v)); ctx.stroke();
+        ctx.fillText(v, M.l-7, Y(v)+4);
+      }
+      ctx.fillStyle=GRAY; ctx.textAlign='center';
+      ctx.fillText('t (s)', M.l+W/2, cv.height-6);
+      ctx.save(); ctx.translate(12, M.t+H/2); ctx.rotate(-Math.PI/2);
+      ctx.fillText('Tasa (MB/s)', 0, 0); ctx.restore();
+    }
+    function curva(fn, color, hasta, grosor, punteada, alfaLinea){
+      ctx.beginPath();
+      for(let i=0;i<=280;i++){
+        const s=(i/280)*hasta;
+        i===0 ? ctx.moveTo(X(s),Y(fn(s))) : ctx.lineTo(X(s),Y(fn(s)));
+      }
+      ctx.globalAlpha=alfaLinea; ctx.strokeStyle=color; ctx.lineWidth=grosor;
+      ctx.setLineDash(punteada?[7,5]:[]);
+      ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha=1;
+    }
+    function area(fn, color, hasta, alfa){
+      if(hasta<=0) return;
+      ctx.beginPath(); ctx.moveTo(X(0),Y(0));
+      for(let i=0;i<=280;i++){ const s=(i/280)*hasta; ctx.lineTo(X(s),Y(fn(s))); }
+      ctx.lineTo(X(hasta),Y(0)); ctx.closePath();
+      ctx.globalAlpha=alfa; ctx.fillStyle=color; ctx.fill(); ctx.globalAlpha=1;
+    }
+    return { draw: function(t){
+      ejes();
+      curva(RA, NAVY, T_MAX, 2, false, 0.25);
+      curva(RB, RED,  T_MAX, 2, true,  0.25);
+      area(RA, NAVY, t, 0.18); area(RB, RED, t, 0.12);
+      curva(RA, NAVY, t, 3.2, false, 1);
+      curva(RB, RED,  t, 3.2, true,  1);
+      if(t>0 && t<T_MAX){
+        ctx.strokeStyle='#9aa6b3'; ctx.lineWidth=1.3; ctx.setLineDash([4,4]);
+        ctx.beginPath(); ctx.moveTo(X(t),M.t); ctx.lineTo(X(t),M.t+H); ctx.stroke(); ctx.setLineDash([]);
+      }
+      if(t>0){
+        ctx.fillStyle=NAVY; ctx.beginPath(); ctx.arc(X(t),Y(RA(t)),5,0,7); ctx.fill();
+        ctx.fillStyle=RED;  ctx.beginPath(); ctx.arc(X(t),Y(Math.max(0,RB(t))),5,0,7); ctx.fill();
+      }
+      ctx.font='12px Segoe UI, Arial'; ctx.textAlign='left';
+      ctx.fillStyle=NAVY; ctx.fillText('— R_A (fibra)', M.l+10, M.t+15);
+      ctx.fillStyle=RED;  ctx.fillText('- - R_B (radioenlace)', M.l+10, M.t+32);
+    }};
+  })();
+
+  // ---- Carriles de paquetes ----
+  function Lane(id, color, fn){
+    const c=document.getElementById(id), g=c.getContext('2d');
+    const pk=[];
+    this.step=(t,dt,corriendo)=>{
+      g.clearRect(0,0,c.width,c.height);
+      g.fillStyle='#f4f7fa'; g.fillRect(0,16,c.width,20);
+      if(corriendo){
+        const esperados = Math.max(0,fn(t))*dt*0.10;
+        let n = Math.floor(esperados) + (Math.random()<esperados%1 ? 1:0);
+        for(;n>0;n--) pk.push({x:-4, y:20+Math.random()*12});
+      }
+      const v = 60 + Math.max(0,fn(t))*1.6;
+      for(let i=pk.length-1;i>=0;i--){
+        pk[i].x += v*dt*6;
+        if(pk[i].x>c.width+4){ pk.splice(i,1); continue; }
+        g.fillStyle=color; g.beginPath(); g.arc(pk[i].x, pk[i].y, 3, 0, 7); g.fill();
+      }
+      g.fillStyle='#98a3ae'; g.font='10px Segoe UI, Arial'; g.textAlign='left';
+      g.fillText('Puno', 4, 11); g.textAlign='right'; g.fillText('Juliaca', c.width-4, 11);
+    };
+    this.reset=()=>{ pk.length=0; this.step(0,0,false); };
+  }
+  const laneA=new Lane('laneA', NAVY, RA), laneB=new Lane('laneB', RED, RB);
+
+  // ---- Motor de simulación ----
+  let t=0, corriendo=false, ultimo=null, vel=1;
+  const $=id=>document.getElementById(id);
+
+  function refrescarUI(){
+    $('reloj').textContent = 't = ' + t.toFixed(2) + ' s';
+    $('rateA').textContent = RA(t).toFixed(1)+' MB/s';
+    $('rateB').textContent = Math.max(0,RB(t)).toFixed(1)+' MB/s';
+    $('accA').textContent = DA(t).toFixed(2)+' MB';
+    $('accB').textContent = DB(t).toFixed(2)+' MB';
+  }
+
+  function frame(ts){
+    if(!corriendo) return;
+    if(ultimo===null) ultimo=ts;
+    let dt=(ts-ultimo)/1000*vel*0.65; // 10 s simulados ≈ 15 s reales a 1×
+    ultimo=ts;
+    t=Math.min(T_MAX, t+dt);
+    chartA.draw(t); chartB.draw(t); chartAB.draw(t);
+    laneA.step(t,dt,true); laneB.step(t,dt,true);
+    refrescarUI();
+    if(t>=T_MAX){ terminar(); return; }
+    requestAnimationFrame(frame);
+  }
+
+  function terminar(){
+    corriendo=false; ultimo=null;
+    $('btnPlay').textContent='▶ Iniciar transferencia';
+    $('finA').textContent = DA(10).toFixed(2);
+    $('finB').textContent = DB(10).toFixed(2);
+    $('resultados').style.display='block';
+  }
+
+  $('btnPlay').addEventListener('click', ()=>{
+    if(t>=T_MAX){ reset(); }
+    corriendo=!corriendo;
+    $('btnPlay').textContent = corriendo ? '⏸ Pausar' : '▶ Iniciar transferencia';
+    if(corriendo){ ultimo=null; requestAnimationFrame(frame); }
+  });
+  function reset(){
+    corriendo=false; t=0; ultimo=null;
+    $('btnPlay').textContent='▶ Iniciar transferencia';
+    $('resultados').style.display='none';
+    chartA.draw(0); chartB.draw(0); chartAB.draw(0);
+    laneA.reset(); laneB.reset(); refrescarUI();
+  }
+  $('btnReset').addEventListener('click', reset);
+  $('selVel').addEventListener('change', e=>{ vel=parseFloat(e.target.value); });
+
+  reset();
+})();
+</script>
+</body>
+</html>
